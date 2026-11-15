@@ -1,10 +1,16 @@
+# Всё, что не нужно для сборки образа
 .venv
 .git
 .env
-__pycache__
+**/__pycache__
 .pytest_cache
 .ruff_cache
-data
-artifacts
-notebooks
-mlruns
+previous
+main/tests
+main/researchDatasets
+main/experiment/results
+*.md
+*.log
+*.bat
+Dockerfile
+compose.yaml

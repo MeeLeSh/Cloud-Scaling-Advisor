@@ -1,0 +1,20 @@
+# Всё приложение: бэкенд и веб-интерфейс.
+# Запуск:    docker compose up --build -d
+# Остановка: docker compose down
+# Интерфейс: http://localhost:8080      API: http://localhost:8000/docs
+name: cloud-scaling-advisor
+
+services:
+  core:
+    build: ./cloud-scaling-advisor-backend/cloud-scaling-advisor-core
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  web:
+    build: ./cloud-scaling-advisor-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - core
+    restart: unless-stopped

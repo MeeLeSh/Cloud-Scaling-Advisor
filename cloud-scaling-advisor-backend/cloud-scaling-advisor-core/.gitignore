@@ -1,0 +1,8 @@
+.venv/
+.env
+*.log
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# Результаты прогонов пересоздаются командой python -m experiment.run
+main/experiment/results/

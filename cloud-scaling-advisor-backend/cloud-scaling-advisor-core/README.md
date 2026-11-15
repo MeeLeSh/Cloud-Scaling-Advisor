@@ -1,90 +1,110 @@
-# advisor-core
+# cloud-scaling-advisor-core
 
-Ядро СППР по масштабированию ИТ-инфраструктуры: прогноз нагрузки микросервиса
-по телеметрии и рекомендация числа подов с обоснованием.
+Ядро СППР по масштабированию ИТ-инфраструктуры: модели масштабирования,
+бэктест на телеметрии и API, которое считает затраты сервиса под каждой моделью.
 
-## Архитектура
+## Структура
 
-```
-телеметрия ──► data ──► forecasting ──► decision ──► services ──► api (FastAPI)
-                         (прогноз RPS)   (RPS → поды)                   │
-                                │              │                       ▼
-                                └──► evaluation (бэктест, метрики) advisor-web
-```
-
-| Модуль | Что внутри |
-|---|---|
-| `data/` | загрузка CSV/Parquet, приведение к регулярному шагу, синтетическая нагрузка |
-| `forecasting/` | единый интерфейс `Forecaster` и модели: `seasonal_naive`, `holt_winters`, `lightgbm`, `lstm` (заготовка) |
-| `decision/` | перевод прогноза в число подов: `capacity` (запас %), `queueing` (M/M/c, Эрланг C), эмуляция `HPA` |
-| `evaluation/` | метрики прогноза (MAE, RMSE, sMAPE, pinball) и решений (нарушения SLA, переплата, под-часы, число изменений), бэктест |
-| `services/` | бизнес-логика, которую вызывает API |
-| `api/` | HTTP-эндпоинты |
-
-## Запуск
-
-Нужен [uv](https://docs.astral.sh/uv/).
-
-```bash
-uv sync --extra ml          # зависимости + Holt-Winters и LightGBM
-uv run uvicorn advisor_core.main:app --reload
-```
-
-Документация API: http://localhost:8000/docs
-
-Тесты и линтер:
-
-```bash
-uv run pytest
-uv run ruff check .
-```
-
-Нейросети (PyTorch) ставятся отдельно: `uv sync --extra ml --extra dl`.
-
-## Данные: Huawei Cloud Private 2023 (основной датасет)
-
-200 сервисов, 141 сутки, поминутно: запросы (абсолютные), число подов, CPU, время выполнения.
-Лицензия CC BY 4.0, источник — [sir-lab/data-release](https://github.com/sir-lab/data-release).
-Архивы `*_minute.zip` кладутся в `data/raw/huawei_private/`:
-
-```bash
-uv run python scripts/prepare_huawei.py prepare                       # zip -> parquet
-uv run python scripts/prepare_huawei.py rank --days 14                # рейтинг сервисов
-uv run python scripts/prepare_huawei.py export --function 28 --days 14  # ряд с шагом 5 мин
-```
-
-## Данные: Alibaba Microservices Trace v2022
-
-13 суток телеметрии микросервисов Alibaba (шаг 1 мин), около 2 ТБ в сжатом виде.
-Скрипт читает архивы потоком и сохраняет только агрегаты выбранных сервисов
-в `data/processed/alibaba_v2022/`:
-
-```bash
-uv run python scripts/fetch_alibaba_v2022.py select --n 20                    # выбрать сервисы
-uv run python scripts/fetch_alibaba_v2022.py fetch --end-hour 24 --every 5    # пробно: 1 сутки
-uv run python scripts/fetch_alibaba_v2022.py fetch --every 5 --workers 4      # 13 суток
-uv run python scripts/fetch_alibaba_v2022.py merge                            # склеить
-```
-
-Загрузку можно прерывать — обработанные файлы пропускаются. Ряд сервиса:
-`advisor_core.data.alibaba.load_service(path, "MS_123", step="15min")`.
-
-Важно: частота вызовов в трейсе нормирована в [0, 1], абсолютных RPS нет.
-
-## Эндпоинты
-
-| Метод | Путь | Назначение |
+| Папка | Что внутри | Описание |
 |---|---|---|
-| GET | `/health` | проверка работоспособности |
-| GET | `/api/v1/models` | список моделей и доступность зависимостей |
-| POST | `/api/v1/forecast` | прогноз нагрузки со средним и квантилями |
-| POST | `/api/v1/recommendations` | рекомендация числа подов и обоснование |
-| GET | `/api/v1/demo/series` | синтетическая телеметрия для отладки фронтенда |
+| `main/model/` | Модели: Oracle, HPA, Holt-Winters, LightGBM | `main/model/README.md` |
+| `main/experiment/` | Бэктест, метрики, запуск из командной строки | `main/experiment/README.md` |
+| `main/api/` | HTTP API (FastAPI) | `main/api/README.md` |
+| `main/researchDatasets/` | Датасет Huawei и конвертер в Parquet | `converter/README.md` внутри |
+| `main/tests/` | Тесты | |
+| `previous/` | Первая версия проекта (архив) | |
 
-## Как добавить модель
+## Запуск в Docker
 
-1. Создать класс-наследник `Forecaster` в `forecasting/` и реализовать `_fit` и `_predict`.
-2. Задать `name`, `description` и `requires` (нужные пакеты).
-3. Добавить класс в `_MODELS` в `forecasting/registry.py`.
+Нужен установленный и запущенный Docker Desktop (значок кита в трее без анимации).
 
-После этого модель сразу доступна в API, в рекомендациях и в бэктесте.
+### Самый простой способ (Windows)
+
+Двойной щелчок по `docker-run.bat` в этой папке. Скрипт собирает образ, запускает
+контейнер в фоне, проверяет API и пишет весь ход в `docker-run.log`.
+Если в конце видно `{"status":"ok"}` — всё работает.
+
+### Вручную
+
+В PowerShell из этой папки:
+
+```
+docker compose up --build -d
+```
+
+- `--build` — пересобрать образ (нужно после изменений в коде или зависимостях);
+- `-d` — запустить в фоне; без него логи идут в окно, остановка по `Ctrl+C`.
+
+Первая сборка занимает несколько минут (скачиваются Python и библиотеки),
+следующие — секунды, если не менялись `pyproject.toml` и `uv.lock`.
+
+### Проверка
+
+| Что | Как |
+|---|---|
+| Контейнер запущен | `docker compose ps` — в колонке STATUS должно быть `Up ... (healthy)` |
+| API отвечает | http://localhost:8000/api/health → `{"status":"ok"}` |
+| Ручная проверка | http://localhost:8000/docs → `POST /api/evaluate` → Try it out → выбрать файл из `main/researchDatasets/huaweiDataset/processed/` → Execute |
+
+То же из PowerShell (именно `curl.exe`, а не `curl`):
+
+```
+curl.exe -X POST http://localhost:8000/api/evaluate `
+  -F "file=@main/researchDatasets/huaweiDataset/processed/service28_day28_14d_5min.parquet" `
+  -F "models=hpa,holt_winters,lightgbm"
+```
+
+### Управление
+
+| Команда | Что делает |
+|---|---|
+| `docker compose logs -f` | Смотреть логи контейнера |
+| `docker compose down` | Остановить и удалить контейнер |
+| `docker compose up --build -d` | Пересобрать и запустить после изменений |
+
+### Если не работает
+
+| Симптом | Причина и решение |
+|---|---|
+| `error during connect` / `cannot find the file specified` | Docker Desktop не запущен — запустить и дождаться готовности |
+| `port is already allocated` | Порт 8000 занят (например, uvicorn без Docker). Остановить его или поменять в `compose.yaml` порт на `"8001:8000"` |
+| Ошибка на строке `ghcr.io/astral-sh/uv` | Не скачался образ uv — проверить интернет/VPN, повторить |
+| Ошибка на `uv sync --frozen` | `uv.lock` не соответствует `pyproject.toml` — выполнить `uv lock` и собрать снова |
+| Страница не открывается, контейнер `Up` | Подождать 10–20 секунд после старта; посмотреть `docker compose logs` |
+
+Датасеты в образ не попадают — файл загружается через API при каждом запросе.
+
+## Запуск без Docker
+
+Нужен [uv](https://docs.astral.sh/uv/) (Python 3.12 он поставит сам).
+
+```
+uv sync
+cd main
+uv run uvicorn api.app:app --reload
+```
+
+## Настройки
+
+| Переменная | По умолчанию | Смысл |
+|---|---|---|
+| `ADVISOR_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Адреса фронтенда, которым разрешён доступ к API |
+
+Для Docker их можно записать в файл `.env` (образец — `.env.example`).
+
+## Проверка кода
+
+```
+uv run pytest
+uv run ruff check main
+```
+
+## Зависимости
+
+| Библиотека | Зачем |
+|---|---|
+| fastapi, uvicorn, python-multipart | API и приём файлов |
+| pandas, numpy, pyarrow | Данные и чтение Parquet |
+| statsmodels | Holt-Winters |
+| lightgbm, scikit-learn | LightGBM |
+| tabulate | Таблицы в отчётах экспериментов |

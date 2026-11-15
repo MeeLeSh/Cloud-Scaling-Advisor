@@ -1,0 +1,12 @@
+# Запуск: docker compose up --build
+# Остановка: Ctrl+C или docker compose down
+services:
+  core:
+    build: .
+    image: cloud-scaling-advisor-core
+    ports:
+      - "8000:8000"
+    environment:
+      # Адреса фронтенда, которым разрешено обращаться к API (через запятую)
+      ADVISOR_CORS_ORIGINS: ${ADVISOR_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+    restart: unless-stopped

@@ -1,34 +1,21 @@
 [project]
 name = "advisor-core"
 version = "0.1.0"
-description = "Ядро СППР по масштабированию ИТ-инфраструктуры: прогноз нагрузки и рекомендации по числу подов"
+description = "Ядро СППР по масштабированию ИТ-инфраструктуры: модели масштабирования, бэктест и API"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "pydantic>=2.7",
-    "pydantic-settings>=2.3",
     "numpy>=1.26",
     "pandas>=2.2",
     "pyarrow>=16",
     "tabulate>=0.10.0",
-]
-
-[project.optional-dependencies]
-# Классические прогнозные модели: Holt-Winters, LightGBM
-ml = [
+    "python-multipart>=0.0.9",
     "statsmodels>=0.14",
     "lightgbm>=4.3",
-    "scikit-learn>=1.5",
-]
-# Нейросетевые модели (LSTM/GRU). Тяжёлая зависимость, ставится отдельно.
-dl = [
-    "torch>=2.3",
-]
-# Трекинг экспериментов
-tracking = [
-    "mlflow>=2.14",
+    "scikit-learn>=1.5",  # нужен lightgbm (LGBMRegressor)
 ]
 
 [dependency-groups]
@@ -38,20 +25,18 @@ dev = [
     "ruff>=0.5",
 ]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/advisor_core"]
+# Проект не собирается в пакет: код запускается из папки main
+[tool.uv]
+package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src"]
+testpaths = ["main/tests"]
+pythonpath = ["main"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
+extend-exclude = ["previous"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
