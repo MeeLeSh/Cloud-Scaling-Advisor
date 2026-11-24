@@ -58,7 +58,7 @@ export function TimelineChart({ data }: { data: Evaluation }) {
               const pods = timeline.replicas[m][i];
               const short = pods * service.pod_capacity_rps < timeline.rps[i];
               return `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${colorOf(m)};margin-right:6px"></span>${titles[m]}</td>
-                <td style="text-align:right;padding-left:16px">подов: <b>${pods}</b>${short ? " ▲ мало" : ""}</td></tr>`;
+                <td style="text-align:right;padding-left:16px">подов: <b>${pods}</b>${short ? " ▲ не хватает" : ""}</td></tr>`;
             })
             .join("");
           return `<div style="margin-bottom:6px;color:${MUTED}">${dateTime(timeline.timestamps[i])}</div>

@@ -20,7 +20,7 @@ export function MetricsTable({ results, billing, period, currency }: Props) {
           <tr>
             <th scope="col">Модель</th>
             <th scope="col">Затраты</th>
-            <th scope="col" title="Насколько затраты больше, чем у идеала">Переплата к идеалу</th>
+            <th scope="col" title="Насколько затраты больше, чем у оракула">Переплата к оракулу</th>
             <th scope="col" title="Сумма: поды × часы работы">Под-часы</th>
             <th scope="col">Узло-часы</th>
             <th scope="col">Подов в среднем / максимум</th>

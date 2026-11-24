@@ -7,10 +7,10 @@ import type { Evaluation, ModelInfo, Settings } from "./types";
 
 // Запасной список, если бэкенд недоступен при открытии страницы
 const FALLBACK_MODELS: ModelInfo[] = [
-  { name: "oracle", title: "Оракул", description: "Идеал: знает будущую нагрузку." },
-  { name: "hpa", title: "HPA", description: "Стандартный автоскейлер Kubernetes." },
-  { name: "holt_winters", title: "Holt-Winters", description: "Прогноз по суточной сезонности." },
-  { name: "lightgbm", title: "LightGBM", description: "Градиентный бустинг на лагах." },
+  { name: "oracle", title: "Оракул", description: "Идеал: знает нагрузку заранее." },
+  { name: "hpa", title: "HPA", description: "Реагирует на текущую нагрузку." },
+  { name: "holt_winters", title: "Holt-Winters", description: "Сглаживание с суточной сезонностью." },
+  { name: "lightgbm", title: "LightGBM", description: "Прогноз по прошлой нагрузке и календарю." },
 ];
 
 const DEFAULT_SETTINGS: Settings = {
@@ -71,7 +71,7 @@ export function App() {
         {status.kind === "loading" && (
           <div className="progress" role="status">
             <span className="progress-bar" />
-            Модели проходят тестовую часть ряда интервал за интервалом. Обычно это 5–15 секунд.
+            Модели считают тестовую часть ряда. Обычно 5–15 секунд.
           </div>
         )}
         {result ? <Results data={result} /> : <EmptyState />}

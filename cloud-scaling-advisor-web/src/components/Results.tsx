@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { SHORTAGE_OK_PCT, costOf, day, money, number, percent } from "../format";
-import type { Billing, Evaluation, ModelResult, Period } from "../types";
+import { day, money, number } from "../format";
+import type { Billing, Evaluation, Period } from "../types";
 import { CostBars } from "./CostBars";
 import { MetricsTable } from "./MetricsTable";
 import { TimelineChart } from "./TimelineChart";
@@ -13,14 +13,16 @@ export function Results({ data }: { data: Evaluation }) {
 
   return (
     <div className="results">
-      <Verdict data={data} billing={billing} />
+      <p className="results-lead muted">
+        Расчёты ниже: затраты по моделям, нагрузка и мощность, таблица показателей.
+      </p>
 
       <section className="block">
         <div className="block-head">
           <div>
             <h3>Затраты на сервис {periodLabel}</h3>
             <p className="muted">
-              Серая часть — столько стоил бы идеал. Цветная — переплата модели сверх него.
+              Серая часть — стоимость оракула, цветная — переплата сверх неё.
             </p>
           </div>
           <div className="toggles">
@@ -47,20 +49,20 @@ export function Results({ data }: { data: Evaluation }) {
         <CostBars results={data.results} billing={billing} period={period} currency={economics.currency} />
         <p className="muted small">
           {billing === "pods"
-            ? `Оплата за поды: под (${number(economics.pod_cpu, 2)} vCPU, ${number(economics.pod_ram_gb, 1)} ГБ) стоит ${money(economics.pod_price_per_hour, economics.currency, 2)} в час, платим за каждый час работы каждого пода. Так тарифицируются GKE Autopilot и AWS Fargate.`
-            : `Оплата за узлы: узел (${number(economics.node_cpu)} vCPU, ${number(economics.node_ram_gb)} ГБ) стоит ${money(economics.node_price_per_hour, economics.currency, 2)} в час и вмещает подов: ${economics.pods_per_node}.${economics.node_scale_down_delay_minutes > 0 ? ` Пустой узел удаляется через ${number(economics.node_scale_down_delay_minutes)} мин.` : ""} Так тарифицируется обычный арендованный кластер Kubernetes.`}
-          {period === "month" && " Месяц — затраты за тест, пересчитанные на 30 суток."}
+            ? `Оплата за поды: под (${number(economics.pod_cpu, 2)} vCPU, ${number(economics.pod_ram_gb, 1)} ГБ) стоит ${money(economics.pod_price_per_hour, economics.currency, 2)} в час. Платим за каждый час работы каждого пода. Так тарифицируются GKE Autopilot и AWS Fargate.`
+            : `Оплата за узлы: узел (${number(economics.node_cpu)} vCPU, ${number(economics.node_ram_gb)} ГБ) стоит ${money(economics.node_price_per_hour, economics.currency, 2)} в час и вмещает подов: ${economics.pods_per_node}.${economics.node_scale_down_delay_minutes > 0 ? ` Пустой узел удаляется через ${number(economics.node_scale_down_delay_minutes)} мин.` : ""} Так тарифицируется арендованный Kubernetes.`}
+          {period === "month" && " Месяц — затраты за тест в пересчёте на 30 суток."}
         </p>
       </section>
 
       <section className="block">
         <div className="block-head">
           <div>
-            <h3>Нагрузка и мощность, которую держала каждая модель</h3>
+            <h3>Нагрузка и мощность по моделям</h3>
             <p className="muted">
-              Мощность = поды × {number(service.pod_capacity_rps)} запросов в секунду на под. Зазор
-              над нагрузкой — оплаченный запас; линия ниже нагрузки — нехватка мощности. По вертикали —
-              запросов в секунду.
+              Линии моделей — сколько запросов в секунду они могли обслужить. Полоса над
+              нагрузкой — оплаченный запас, провал ниже — нехватка. По вертикали — запросов в
+              секунду.
             </p>
           </div>
         </div>
@@ -81,49 +83,6 @@ export function Results({ data }: { data: Evaluation }) {
         части: {number(service.pod_capacity_rps)} запросов в секунду.
       </p>
     </div>
-  );
-}
-
-/** Главный вывод одной фразой: какая модель выгоднее и насколько. */
-function Verdict({ data, billing }: { data: Evaluation; billing: Billing }) {
-  const currency = data.economics.currency;
-  const cost = (r: ModelResult) => costOf(r, billing, "month");
-  const candidates = data.results.filter((r) => !r.is_reference);
-  const oracle = data.results.find((r) => r.is_reference);
-  if (candidates.length === 0 || !oracle) return null;
-
-  const reliable = candidates.filter((r) => r.shortage_intervals_pct <= SHORTAGE_OK_PCT);
-  const pool = reliable.length > 0 ? reliable : candidates;
-  const best = pool.reduce((a, b) => (cost(b) < cost(a) ? b : a));
-  const hpa = candidates.find((r) => r.model === "hpa");
-  const overIdeal = (cost(best) / cost(oracle) - 1) * 100;
-
-  let headline: string;
-  if (hpa && best.model !== "hpa") {
-    const saving = cost(hpa) - cost(best);
-    headline = `${best.title} обходится на ${money(saving, currency)} в месяц дешевле, чем HPA: ${money(cost(best), currency)} против ${money(cost(hpa), currency)}`;
-  } else if (candidates.length > 1) {
-    headline = `Дешевле всех ${best.title}: ${money(cost(best), currency)} в месяц`;
-  } else {
-    headline = `${best.title} обходится в ${money(cost(best), currency)} в месяц`;
-  }
-
-  const shortage =
-    best.shortage_intervals_pct === 0
-      ? "Мощности хватало на всём тесте."
-      : best.shortage_intervals_pct <= SHORTAGE_OK_PCT
-        ? `Мощности не хватало в ${percent(best.shortage_intervals_pct, 2)} интервалов — в пределах допустимого 1 %.`
-        : `Но мощности не хватало в ${percent(best.shortage_intervals_pct)} интервалов — это больше допустимого 1 %.`;
-
-  return (
-    <header className="verdict">
-      <h2>{headline}</h2>
-      <p>
-        Это на {percent(Math.max(overIdeal, 0))} дороже идеала, который знает нагрузку наперёд (
-        {money(cost(oracle), currency)}). {shortage}
-        {reliable.length === 0 && " Ни одна модель не уложилась в допустимую нехватку."}
-      </p>
-    </header>
   );
 }
 

@@ -1,4 +1,12 @@
-import { type DragEvent, type ReactNode, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type ReactElement,
+  type ReactNode,
+  cloneElement,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { colorOf, derive, money, number } from "../format";
 import type { ModelInfo, Settings } from "../types";
 
@@ -11,6 +19,8 @@ interface Props {
   loading: boolean;
   onRun: () => void;
 }
+
+const MODELS_HINT = "Оракул считается всегда. Остальные модели сравниваются с ним.";
 
 export function SetupPanel({ models, settings, onSettings, file, onFile, loading, onRun }: Props) {
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
@@ -49,8 +59,8 @@ export function SetupPanel({ models, settings, onSettings, file, onFile, loading
   return (
     <aside className="rail">
       <header className="rail-head">
-        <h1>Cloud Scaling Advisor</h1>
-        <p>Сколько стоит сервис при разных способах масштабирования</p>
+        <h1>Затраты на масштабирование</h1>
+        <p>Модели масштабирования на телеметрии сервиса: переплата и нехватка мощности</p>
       </header>
 
       <form
@@ -63,13 +73,23 @@ export function SetupPanel({ models, settings, onSettings, file, onFile, loading
         <fieldset>
           <legend>Телеметрия сервиса</legend>
           <FileDrop file={file} onFile={onFile} />
-          <Field label="Суток на обучение" note="Остальное — тест, по нему считаются затраты">
+          <Field
+            label="Обучающая выборка (количество суток)"
+            hint="Остаток ряда идёт в тест, на нём считаются затраты"
+          >
             <NumberInput value={settings.train_days} min={1} step={1} onChange={(v) => set("train_days", v)} />
           </Field>
         </fieldset>
 
-        <fieldset>
-          <legend>Модели</legend>
+        <fieldset className="models">
+          <legend>
+            Модели
+            <span className="hint" tabIndex={0} aria-label={MODELS_HINT}>
+              <HintIcon />
+            </span>
+          </legend>
+          {/* Подсказка лежит прямо в fieldset: внутри legend Chrome считает её позицию иначе. */}
+          <span className="hint-tip">{MODELS_HINT}</span>
           {models.map((model) => (
             <label key={model.name} className="check">
               <input
@@ -84,7 +104,6 @@ export function SetupPanel({ models, settings, onSettings, file, onFile, loading
               </span>
             </label>
           ))}
-          <p className="note">Идеал (оракул) считается всегда: с ним сравниваются остальные.</p>
         </fieldset>
 
         <fieldset>
@@ -104,39 +123,38 @@ export function SetupPanel({ models, settings, onSettings, file, onFile, loading
               <option value="EUR">€ евро</option>
             </select>
           </Field>
-          <p className="note">По умолчанию — Yandex Cloud, платформа Ice Lake.</p>
         </fieldset>
 
         <fieldset>
           <legend>Под и узел</legend>
           <div className="row">
-            <Field label="Под заказывает, vCPU">
+            <Field label="Под: vCPU">
               <NumberInput value={settings.pod_cpu} min={0.05} step={0.05} onChange={(v) => set("pod_cpu", v)} />
             </Field>
-            <Field label="Под заказывает, ГБ">
+            <Field label="Под: память, ГБ">
               <NumberInput value={settings.pod_ram_gb} min={0.1} step={0.1} onChange={(v) => set("pod_ram_gb", v)} />
             </Field>
           </div>
           <div className="row">
-            <Field label="Узел, vCPU">
+            <Field label="Узел: vCPU">
               <NumberInput value={settings.node_cpu} min={1} step={1} onChange={(v) => set("node_cpu", v)} />
             </Field>
-            <Field label="Узел, ГБ">
+            <Field label="Узел: память, ГБ">
               <NumberInput value={settings.node_ram_gb} min={1} step={1} onChange={(v) => set("node_ram_gb", v)} />
             </Field>
           </div>
           {numbersValid && (
             <dl className="derived" aria-live="polite">
               <div>
-                <dt>Узел стоит</dt>
+                <dt>Цена узла</dt>
                 <dd>{money2(derived.nodePrice, settings.currency)} в час</dd>
               </div>
               <div>
-                <dt>Под стоит</dt>
+                <dt>Цена пода</dt>
                 <dd>{money2(derived.podPrice, settings.currency)} в час</dd>
               </div>
               <div>
-                <dt>На узле помещается</dt>
+                <dt>Подов на узле</dt>
                 <dd>{podFits ? `подов: ${number(derived.podsPerNode)}` : "под не помещается"}</dd>
               </div>
             </dl>
@@ -159,26 +177,101 @@ function money2(value: number, currency: string) {
   return money(value, currency, 2);
 }
 
-function Field({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+function Field({
+  label,
+  hint,
+  note,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  note?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
   return (
-    <label className="field">
-      <span className="field-label">{label}</span>
-      {children}
+    <div className="field">
+      <span className="field-label">
+        <label htmlFor={id}>{label}</label>
+        {hint && <Hint text={hint} />}
+      </span>
+      {cloneElement(children as ReactElement<{ id?: string }>, { id })}
       {note && <span className="note">{note}</span>}
-    </label>
+    </div>
   );
 }
 
-function NumberInput(props: { value: number; min: number; step: number; onChange: (value: number) => void }) {
+/** Кружок «!» с пояснением: раскрывается при наведении и при фокусе с клавиатуры. */
+function Hint({ text }: { text: string }) {
   return (
-    <input
-      type="number"
-      inputMode="decimal"
-      value={Number.isNaN(props.value) ? "" : props.value}
-      min={props.min}
-      step={props.step}
-      onChange={(event) => props.onChange(event.target.valueAsNumber)}
-    />
+    <span className="hint" tabIndex={0} aria-label={text}>
+      <HintIcon />
+      <span className="hint-tip">{text}</span>
+    </span>
+  );
+}
+
+function HintIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="6.9" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M8 4.6v4.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="8" cy="11.4" r="0.95" fill="currentColor" />
+    </svg>
+  );
+}
+
+function NumberInput(props: {
+  id?: string;
+  value: number;
+  min: number;
+  step: number;
+  onChange: (value: number) => void;
+}) {
+  const bump = (direction: 1 | -1) => {
+    const base = Number.isNaN(props.value) ? props.min : props.value;
+    // Округляем до шести знаков: шаг бывает дробным (0,05), иначе копятся хвосты float.
+    props.onChange(Math.max(props.min, Number((base + direction * props.step).toFixed(6))));
+  };
+
+  return (
+    <div className="number">
+      <input
+        id={props.id}
+        type="number"
+        inputMode="decimal"
+        value={Number.isNaN(props.value) ? "" : props.value}
+        min={props.min}
+        step={props.step}
+        onChange={(event) => props.onChange(event.target.valueAsNumber)}
+      />
+      <span className="stepper">
+        <button type="button" aria-label="Увеличить" onClick={() => bump(1)}>
+          <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true" focusable="false">
+            <path
+              d="M1 5 5 1l4 4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <button type="button" aria-label="Уменьшить" onClick={() => bump(-1)}>
+          <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true" focusable="false">
+            <path
+              d="M1 1l4 4 4-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </span>
+    </div>
   );
 }
 

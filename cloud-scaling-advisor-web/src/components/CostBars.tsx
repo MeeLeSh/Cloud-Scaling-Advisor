@@ -8,7 +8,7 @@ interface Props {
   currency: string;
 }
 
-/** Полоса на модель: серая часть — стоимость идеала, цветная — переплата сверх него. */
+/** Полоса на модель: серая часть — стоимость оракула, цветная — переплата сверх него. */
 export function CostBars({ results, billing, period, currency }: Props) {
   const oracle = results.find((r) => r.is_reference);
   const ideal = oracle ? costOf(oracle, billing, period) : 0;
@@ -41,7 +41,7 @@ export function CostBars({ results, billing, period, currency }: Props) {
             </div>
             <div className="bar-value">{money(cost, currency)}</div>
             <div className="bar-delta">
-              {result.is_reference ? "идеал" : `${signedPercent(overPct)} к идеалу`}
+              {result.is_reference ? "оракул" : `${signedPercent(overPct)} к оракулу`}
             </div>
           </div>
         );

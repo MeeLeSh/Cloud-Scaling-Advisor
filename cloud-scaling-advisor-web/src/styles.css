@@ -30,6 +30,49 @@ body {
   background: var(--page);
 }
 
+/* Прокрутка страницы: тонкая, в цвет линий, без системных стрелок.
+   Chrome/Edge рисуют полосу по ::-webkit-* (если заданы стандартные свойства,
+   они переключаются на свою полосу со стрелками), Firefox — по стандартным. */
+html::-webkit-scrollbar {
+  width: 12px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: var(--base-bar);
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+
+/* Системные кнопки-стрелки на концах полосы не нужны. */
+html::-webkit-scrollbar-button,
+.rail::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Firefox: стандартные свойства, только для него. */
+@supports (-moz-appearance: none) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--base-bar) transparent;
+  }
+
+  .rail {
+    scrollbar-width: thin;
+    scrollbar-color: var(--rail-line) transparent;
+  }
+}
+
 h1,
 h2,
 h3,
@@ -83,6 +126,26 @@ p {
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  /* Ползунок панели: тонкий, в цвет линий (стили ниже и в блоке для Firefox). */
+}
+
+.rail::-webkit-scrollbar {
+  width: 12px;
+}
+
+.rail::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rail::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-color: var(--rail-line);
+  background-clip: content-box;
+}
+
+.rail::-webkit-scrollbar-thumb:hover {
+  background-color: var(--rail-muted);
 }
 
 .content {
@@ -111,12 +174,18 @@ p {
 }
 
 .rail fieldset {
+  position: relative; /* подсказка у legend раскрывается на ширину блока */
   border: 0;
   padding: 0;
   margin: 0;
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.rail legend .hint {
+  margin-left: 6px;
+  vertical-align: -2px;
 }
 
 .rail legend {
@@ -139,14 +208,78 @@ p {
 }
 
 .field {
+  position: relative;
   display: grid;
   gap: 4px;
   min-width: 0;
 }
 
 .field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.8125rem;
   color: var(--rail-muted);
+}
+
+.field-label label {
+  cursor: pointer;
+}
+
+/* Иконка «!» у подписи: пояснение появляется при наведении и с клавиатуры.
+   Своей позиции не задаёт — подсказка привязана к полю и раскрывается на его ширину. */
+.hint {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--rail-muted);
+  cursor: help;
+}
+
+.hint svg {
+  display: block;
+}
+
+.hint:hover,
+.hint:focus-visible {
+  color: var(--rail-text);
+}
+
+.hint-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rail-line);
+  border-radius: var(--radius);
+  background: var(--rail-field);
+  color: var(--rail-text);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 6px 20px rgb(6 14 26 / 45%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hint:hover .hint-tip,
+.hint:focus-visible .hint-tip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* У блока моделей подсказка лежит рядом с кружком, а не внутри него: раскрываем через :has. */
+.models:has(.hint:hover) .hint-tip,
+.models:has(.hint:focus-visible) .hint-tip {
+  opacity: 1;
+  visibility: visible;
 }
 
 .rail input[type="number"],
@@ -163,6 +296,64 @@ p {
 
 .rail input[type="number"]:invalid {
   border-color: #f08a5d;
+}
+
+/* Числовое поле: нативные стрелки скрыты, справа свои кнопки в стиле панели. */
+.number {
+  position: relative;
+}
+
+.number input[type="number"] {
+  padding-right: 30px;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.number input[type="number"]::-webkit-outer-spin-button,
+.number input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+.stepper {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  width: 26px;
+  border-left: 1px solid var(--rail-line);
+  border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
+  overflow: hidden;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rail-muted);
+  cursor: pointer;
+}
+
+.stepper button:hover {
+  background: rgb(255 255 255 / 7%);
+  color: var(--rail-text);
+}
+
+.stepper button:active {
+  background: rgb(255 255 255 / 12%);
+}
+
+.stepper button + button {
+  border-top: 1px solid var(--rail-line);
+}
+
+.stepper svg {
+  display: block;
 }
 
 .derived {
@@ -197,13 +388,39 @@ p {
   cursor: pointer;
 }
 
+/* Чекбокс выбора модели: свой квадрат вместо системного, галочка — фоном-картинкой. */
 .check input {
+  display: block;
+  flex: none;
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: #fff;
   transform: translateY(2px);
-  flex: none;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid var(--rail-line);
+  border-radius: 4px;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 11px 11px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.check:hover input {
+  border-color: var(--rail-muted);
+}
+
+.check input:checked {
+  border-color: var(--rail-text);
+  background-color: var(--rail-text);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.3 4.7 8.6 9.6 3.7' fill='none' stroke='%230f1e33' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.check input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .check .swatch {
@@ -348,8 +565,7 @@ p {
   max-width: 44rem;
 }
 
-.empty h2,
-.verdict h2 {
+.empty h2 {
   font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
   line-height: 1.15;
   font-weight: 600;
@@ -406,6 +622,27 @@ p {
   font-weight: 500;
 }
 
+/* Пометка «не используется» у колонки файла. */
+.tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+.field-note {
+  margin-top: 16px;
+  max-width: 40rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 /* ---------- результаты ---------- */
 
 .results {
@@ -413,16 +650,9 @@ p {
   gap: 24px;
 }
 
-.verdict {
-  max-width: 54rem;
-  margin-bottom: 8px;
-}
-
-.verdict p {
-  margin-top: 14px;
-  font-size: 1.125rem;
-  color: var(--muted);
+.results-lead {
   max-width: 44rem;
+  font-size: 1.0625rem;
 }
 
 .block {
