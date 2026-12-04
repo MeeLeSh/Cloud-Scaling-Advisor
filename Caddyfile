@@ -1,0 +1,7 @@
+# Домен берётся из переменной DOMAIN (файл .env рядом с compose).
+# Без домена Caddy выдаст сертификат только для localhost — для продакшна задайте
+# в .env строку вида:  DOMAIN=example.com
+{$DOMAIN:localhost} {
+	encode gzip
+	reverse_proxy web:80
+}

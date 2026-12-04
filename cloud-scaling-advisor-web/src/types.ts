@@ -28,6 +28,47 @@ export interface ModelResult {
   seconds: number;
 }
 
+export interface RecommendationAlternative {
+  model: string;
+  title: string;
+  scaling_events: number;
+  other_scaling_events: number;
+  /** Насколько альтернатива дороже (+) или дешевле (−) рекомендованной, % */
+  diff_pct: number;
+}
+
+/** Причина выбора: код и числа, текст собирает интерфейс. */
+export interface RecommendationReason {
+  code: string;
+  value: number | null;
+  value2: number | null;
+}
+
+/** Готовое решение системы для одного способа оплаты. */
+export interface RecommendationOption {
+  model: string;
+  title: string;
+  cost_period: number;
+  cost_month: number;
+  overpay_vs_oracle_pct: number;
+  shortage_intervals_pct: number;
+  unserved_load_pct: number;
+  scaling_events: number;
+  mean_pods: number;
+  max_pods: number;
+  nodes_needed: number;
+  pods_per_node: number;
+  meets_sla: boolean;
+  reasons: RecommendationReason[];
+  alternative: RecommendationAlternative | null;
+}
+
+export interface Recommendation {
+  sla_max_shortage_pct: number;
+  nodes: RecommendationOption;
+  pods: RecommendationOption;
+}
+
 export interface Evaluation {
   dataset: {
     filename: string;
@@ -56,12 +97,14 @@ export interface Evaluation {
   };
   results: ModelResult[];
   timeline: { timestamps: string[]; rps: number[]; replicas: Record<string, number[]> };
+  recommendation: Recommendation;
 }
 
 /** То, что пользователь задаёт в форме. */
 export interface Settings {
   models: string[];
   train_days: number;
+  sla_max_shortage_pct: number;
   cpu_price_per_hour: number;
   ram_price_per_hour: number;
   pod_cpu: number;

@@ -41,6 +41,15 @@ export function signedPercent(value: number): string {
   return `${value > 0 ? "+" : value < 0 ? "−" : ""}${number(Math.abs(value), 1)} %`;
 }
 
+/** Русское склонение: 1 под, 2 пода, 5 подов. */
+export function plural(value: number, one: string, few: string, many: string): string {
+  const mod10 = Math.abs(Math.round(value)) % 10;
+  const mod100 = Math.abs(Math.round(value)) % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
 export function costOf(result: ModelResult, billing: Billing, period: Period): number {
   return (billing === "pods" ? result.cost_pods : result.cost_nodes)[period];
 }

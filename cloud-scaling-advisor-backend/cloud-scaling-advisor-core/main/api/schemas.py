@@ -79,9 +79,56 @@ class Timeline(BaseModel):
     replicas: dict[str, list[int]]  # модель -> число подов на каждом интервале
 
 
+class RecommendationAlternative(BaseModel):
+    """Запасной вариант: чем он отличается от рекомендованного."""
+
+    model: str
+    title: str
+    scaling_events: int
+    other_scaling_events: int
+    diff_pct: float
+
+
+class RecommendationReason(BaseModel):
+    """Причина выбора: код и числа, текст собирает интерфейс."""
+
+    code: str
+    value: float | None = None
+    value2: float | None = None
+
+
+class RecommendationOption(BaseModel):
+    """Готовое решение для одного способа оплаты."""
+
+    model: str
+    title: str
+    cost_period: float
+    cost_month: float
+    overpay_vs_oracle_pct: float
+    shortage_intervals_pct: float
+    unserved_load_pct: float
+    scaling_events: int
+    mean_pods: float
+    max_pods: int
+    nodes_needed: int
+    pods_per_node: int
+    meets_sla: bool
+    reasons: list[RecommendationReason]
+    alternative: RecommendationAlternative | None
+
+
+class Recommendation(BaseModel):
+    """Рекомендация системы: какой метод взять и сколько ресурсов нужно."""
+
+    sla_max_shortage_pct: float
+    nodes: RecommendationOption
+    pods: RecommendationOption
+
+
 class EvaluationResponse(BaseModel):
     dataset: DatasetInfo
     service: ServiceInfo
     economics: Economics
     results: list[ModelResult]
     timeline: Timeline
+    recommendation: Recommendation

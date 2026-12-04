@@ -16,6 +16,7 @@ const FALLBACK_MODELS: ModelInfo[] = [
 const DEFAULT_SETTINGS: Settings = {
   models: ["hpa", "holt_winters", "lightgbm"],
   train_days: 10,
+  sla_max_shortage_pct: 1,
   cpu_price_per_hour: 1.24,
   ram_price_per_hour: 0.33,
   pod_cpu: 1,

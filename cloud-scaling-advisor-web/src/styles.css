@@ -655,6 +655,71 @@ p {
   font-size: 1.0625rem;
 }
 
+/* ---------- рекомендация ---------- */
+
+.rec {
+  background: var(--surface);
+  border-left: 4px solid var(--focus);
+  border-radius: 10px;
+  padding: 22px 26px 24px;
+}
+
+.rec-warn {
+  border-left-color: var(--warn);
+}
+
+.rec-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rec-title {
+  margin-top: 8px;
+  font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.rec-facts {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.rec-reasons {
+  margin: 14px 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 4px;
+  max-width: 46rem;
+  font-size: 0.9375rem;
+}
+
+.rec-plan {
+  margin-top: 14px;
+  max-width: 46rem;
+  font-size: 0.9375rem;
+}
+
+.rec-alt {
+  margin-top: 10px;
+  max-width: 46rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.rec-warn-text {
+  margin-top: 10px;
+  max-width: 46rem;
+  color: var(--warn);
+  font-size: 0.9375rem;
+}
+
 .block {
   background: var(--surface);
   border-radius: 10px;

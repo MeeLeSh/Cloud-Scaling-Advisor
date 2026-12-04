@@ -38,6 +38,7 @@ export function SetupPanel({ models, settings, onSettings, file, onFile, loading
   const derived = derive(settings);
   const numbersValid = [
     settings.train_days > 0,
+    settings.sla_max_shortage_pct >= 0,
     settings.cpu_price_per_hour >= 0,
     settings.ram_price_per_hour >= 0,
     settings.pod_cpu > 0,
@@ -104,6 +105,21 @@ export function SetupPanel({ models, settings, onSettings, file, onFile, loading
               </span>
             </label>
           ))}
+        </fieldset>
+
+        <fieldset>
+          <legend>Критерий выбора</legend>
+          <Field
+            label="Допустимая нехватка мощности, %"
+            hint="Порог для рекомендации: методы с большей нехваткой система не предлагает"
+          >
+            <NumberInput
+              value={settings.sla_max_shortage_pct}
+              min={0}
+              step={0.5}
+              onChange={(v) => set("sla_max_shortage_pct", v)}
+            />
+          </Field>
         </fieldset>
 
         <fieldset>

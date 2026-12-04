@@ -1,0 +1,22 @@
+# Продакшн-надстройка к compose.yaml.
+# Применение:  docker compose -f compose.yaml -f compose.prod.yaml up -d
+name: cloud-scaling-advisor
+
+services:
+  core:
+    # Наружу API не публикуем: снаружи доступен только web (nginx), он и проксирует /api.
+    ports: !override
+      - "127.0.0.1:8000:8000"
+    mem_limit: 3g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

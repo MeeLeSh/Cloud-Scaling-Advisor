@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { day, money, number } from "../format";
-import type { Billing, Evaluation, Period } from "../types";
+import { day, money, number, percent, plural } from "../format";
+import type { Billing, Evaluation, Period, RecommendationReason } from "../types";
 import { CostBars } from "./CostBars";
 import { MetricsTable } from "./MetricsTable";
 import { TimelineChart } from "./TimelineChart";
@@ -13,6 +13,7 @@ export function Results({ data }: { data: Evaluation }) {
 
   return (
     <div className="results">
+      <Recommendation data={data} billing={billing} period={period} />
       <p className="results-lead muted">
         Расчёты ниже: затраты по моделям, нагрузка и мощность, таблица показателей.
       </p>
@@ -84,6 +85,94 @@ export function Results({ data }: { data: Evaluation }) {
       </p>
     </div>
   );
+}
+
+/** Главный результат работы системы: что выбрать и сколько это стоит. */
+function Recommendation({
+  data,
+  billing,
+  period,
+}: {
+  data: Evaluation;
+  billing: Billing;
+  period: Period;
+}) {
+  const rec = data.recommendation[billing];
+  const { economics, dataset } = data;
+  const currency = economics.currency;
+  const cost = period === "month" ? rec.cost_month : rec.cost_period;
+  const periodLabel = period === "month" ? "в месяц" : `за ${number(dataset.test_days, 1)} сут. теста`;
+
+  return (
+    <section className={`rec${rec.meets_sla ? "" : " rec-warn"}`}>
+      <p className="rec-label">Рекомендация</p>
+      <h2 className="rec-title">
+        {rec.title}: {money(cost, currency)} {periodLabel}
+      </h2>
+      <p className="rec-facts">
+        Переплата к идеалу {percent(rec.overpay_vs_oracle_pct)} · нехватка{" "}
+        {percent(rec.shortage_intervals_pct, 2)} интервалов · {rec.scaling_events}{" "}
+        {plural(rec.scaling_events, "изменение", "изменения", "изменений")} подов
+      </p>
+
+      <ul className="rec-reasons">
+        {rec.reasons.map((reason) => (
+          <li key={reason.code}>{reasonText(reason)}</li>
+        ))}
+      </ul>
+
+      <p className="rec-plan">
+        Ресурсы: на пике {rec.max_pods} {plural(rec.max_pods, "под", "пода", "подов")} — это{" "}
+        {rec.nodes_needed} {plural(rec.nodes_needed, "узел", "узла", "узлов")} по{" "}
+        {number(economics.node_cpu)} vCPU и {number(economics.node_ram_gb)} ГБ ({rec.pods_per_node}{" "}
+        {plural(rec.pods_per_node, "под", "пода", "подов")} на узле). В среднем{" "}
+        {number(rec.mean_pods, 1)} {plural(rec.mean_pods, "под", "пода", "подов")}.
+      </p>
+
+      {rec.alternative && (
+        <p className="rec-alt">
+          Альтернатива — {rec.alternative.title}: {rec.alternative.scaling_events}{" "}
+          {plural(rec.alternative.scaling_events, "изменение", "изменения", "изменений")} подов
+          против {rec.alternative.other_scaling_events}, но на{" "}
+          {number(Math.abs(rec.alternative.diff_pct), 0)} %{" "}
+          {rec.alternative.diff_pct >= 0 ? "дороже" : "дешевле"}.
+        </p>
+      )}
+
+      {!rec.meets_sla && (
+        <p className="rec-warn-text">
+          Ни одна модель не уложилась в порог {number(data.recommendation.sla_max_shortage_pct, 1)} %
+          — показан лучший компромисс, порог стоит ослабить.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Текст причины по коду: backend отдаёт данные, формулировки живут здесь. */
+function reasonText(reason: RecommendationReason): string {
+  const value = reason.value ?? 0;
+  const value2 = reason.value2 ?? 0;
+  switch (reason.code) {
+    case "cheaper_than_hpa":
+      return `на ${number(value)} % дешевле HPA на этом же ряду`;
+    case "pricier_than_hpa":
+      return `на ${number(value)} % дороже HPA, но выигрывает по нехватке`;
+    case "hpa_standard":
+      return "стандартный автоскейлер Kubernetes: без прогноза и обучения";
+    case "overpay":
+      return `переплата к идеалу ${percent(value)}`;
+    case "no_shortage":
+      return "мощности хватало на всём тесте";
+    case "shortage_within_sla":
+      return `нехватка ${percent(value, 2)} интервалов, в пределах порога ${number(value2, 1)} %`;
+    case "shortage_above_sla":
+      return `нехватка ${percent(value, 2)} интервалов — больше порога ${number(value2, 1)} %`;
+    case "scaling_events":
+      return `${number(value)} ${plural(value, "изменение", "изменения", "изменений")} числа подов`;
+    default:
+      return reason.code;
+  }
 }
 
 function Segmented<T extends string>(props: {

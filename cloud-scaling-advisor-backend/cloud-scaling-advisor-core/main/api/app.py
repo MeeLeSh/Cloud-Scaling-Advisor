@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import io
+import math
 import os
 import warnings
 from dataclasses import asdict
@@ -20,7 +21,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from .economics import EconomicParams, compute_costs
-from .schemas import EvaluationResponse, ModelInfo
+from .schemas import EvaluationResponse, ModelInfo, Recommendation
 
 REFERENCE = "oracle"
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -96,6 +97,104 @@ def _read_dataset(file: UploadFile) -> pd.DataFrame:
         raise HTTPException(422, str(error)) from error
 
 
+def _recommendation_reasons(
+    best: dict, results: list[dict], billing: str, sla: float, overpay: float
+) -> list[dict]:
+    """Причины выбора в виде кодов: текст собирает интерфейс."""
+    cost_key = f"cost_{billing}"
+    hpa = next((r for r in results if r["model"] == "hpa"), None)
+    reasons: list[dict] = []
+
+    if hpa and best["model"] != "hpa" and hpa[cost_key]["month"] > 0:
+        saving = (1 - best[cost_key]["month"] / hpa[cost_key]["month"]) * 100
+        if saving > 0:
+            reasons.append({"code": "cheaper_than_hpa", "value": round(saving, 1)})
+        else:
+            reasons.append({"code": "pricier_than_hpa", "value": round(-saving, 1)})
+    if best["model"] == "hpa":
+        reasons.append({"code": "hpa_standard"})
+
+    reasons.append({"code": "overpay", "value": round(overpay, 1)})
+
+    shortage = best["shortage_intervals_pct"]
+    if shortage == 0:
+        reasons.append({"code": "no_shortage"})
+    elif shortage <= sla:
+        reasons.append(
+            {"code": "shortage_within_sla", "value": round(shortage, 2), "value2": sla}
+        )
+    else:
+        reasons.append(
+            {"code": "shortage_above_sla", "value": round(shortage, 2), "value2": sla}
+        )
+
+    reasons.append({"code": "scaling_events", "value": best["scaling_events"]})
+    return reasons
+
+
+def _recommendation_option(
+    results: list[dict], economics: EconomicParams, billing: str, sla: float
+) -> dict:
+    """Метод и ресурсы для одного способа оплаты.
+
+    Правило выбора: сначала отбрасываем варианты с нехваткой выше порога,
+    из оставшихся берём самый дешёвый, при равенстве — менее «дёрганый».
+    """
+    cost_key = f"cost_{billing}"
+    candidates = [r for r in results if not r["is_reference"]] or results
+    viable = [r for r in candidates if r["shortage_intervals_pct"] <= sla]
+    meets_sla = bool(viable)
+    best = min(viable or candidates, key=lambda r: (r[cost_key]["month"], r["scaling_events"]))
+
+    oracle = next((r for r in results if r["is_reference"]), None)
+    best_cost = best[cost_key]["month"]
+    overpay = 0.0
+    if oracle and oracle[cost_key]["month"] > 0:
+        overpay = (best_cost / oracle[cost_key]["month"] - 1) * 100
+
+    alternative = None
+    others = [r for r in viable if r["model"] != best["model"]]
+    if others and best_cost > 0:
+        alt = min(others, key=lambda r: (r["scaling_events"], r[cost_key]["month"]))
+        diff = (alt[cost_key]["month"] / best_cost - 1) * 100
+        alternative = {
+            "model": alt["model"],
+            "title": alt["title"],
+            "scaling_events": alt["scaling_events"],
+            "other_scaling_events": best["scaling_events"],
+            "diff_pct": round(diff, 1),
+        }
+
+    pods_per_node = economics.pods_per_node
+    return {
+        "model": best["model"],
+        "title": best["title"],
+        "cost_period": best[cost_key]["period"],
+        "cost_month": best_cost,
+        "overpay_vs_oracle_pct": overpay,
+        "shortage_intervals_pct": best["shortage_intervals_pct"],
+        "unserved_load_pct": best["unserved_load_pct"],
+        "scaling_events": best["scaling_events"],
+        "mean_pods": best["mean_pods"],
+        "max_pods": best["max_pods"],
+        "nodes_needed": math.ceil(best["max_pods"] / pods_per_node) if pods_per_node else 0,
+        "pods_per_node": pods_per_node,
+        "meets_sla": meets_sla,
+        "reasons": _recommendation_reasons(best, results, billing, sla, overpay),
+        "alternative": alternative,
+    }
+
+
+def _build_recommendation(
+    results: list[dict], economics: EconomicParams, sla: float
+) -> Recommendation:
+    return Recommendation(
+        sla_max_shortage_pct=sla,
+        nodes=_recommendation_option(results, economics, "nodes", sla),
+        pods=_recommendation_option(results, economics, "pods", sla),
+    )
+
+
 @app.post("/api/evaluate")
 def evaluate(
     file: Annotated[UploadFile, File(description="Датасет в формате Parquet")],
@@ -109,6 +208,9 @@ def evaluate(
     node_ram_gb: Annotated[float, Form(gt=0, description="ГБ памяти на узле")] = 8,
     node_scale_down_delay_minutes: Annotated[float, Form(ge=0)] = 0,
     currency: Annotated[str, Form()] = "RUB",
+    sla_max_shortage_pct: Annotated[
+        float, Form(ge=0, le=100, description="Допустимая доля интервалов с нехваткой мощности, %")
+    ] = 1.0,
 ) -> EvaluationResponse:
     """Прогоняет модели на загруженном датасете и считает затраты по каждой."""
     names = _parse_models(models)
@@ -194,6 +296,7 @@ def evaluate(
             "pods_per_node": economics.pods_per_node,
         },
         results=results,
+        recommendation=_build_recommendation(results, economics, sla_max_shortage_pct),
         timeline={
             "timestamps": [t.isoformat() for t in result.decisions.index],
             "rps": result.decisions["rps"].round(2).tolist(),

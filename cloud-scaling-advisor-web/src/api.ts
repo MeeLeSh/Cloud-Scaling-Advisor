@@ -27,6 +27,7 @@ export async function evaluate(file: File, settings: Settings): Promise<Evaluati
   form.append("file", file);
   form.append("models", settings.models.join(","));
   form.append("train_days", String(settings.train_days));
+  form.append("sla_max_shortage_pct", String(settings.sla_max_shortage_pct));
   form.append("cpu_price_per_hour", String(settings.cpu_price_per_hour));
   form.append("ram_price_per_hour", String(settings.ram_price_per_hour));
   form.append("pod_cpu", String(settings.pod_cpu));
